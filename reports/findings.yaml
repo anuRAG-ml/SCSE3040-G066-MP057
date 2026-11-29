@@ -1,0 +1,43 @@
+# Dataset-dependent evidence is intentionally marked pending because the DVC
+# pointer files exist locally but the train/later objects are not available.
+status: pending_dataset_restore
+source:
+  train: data/raw/train.csv
+  later: data/raw/later.csv
+  restoration: "Run dvc pull after configuring the project DVC remote."
+findings:
+  - issue: leakage_column
+    column: metres_checked_at_folding
+    evidence: "Not verifiable locally; the training object is unavailable."
+    impact: "If used as a feature, post-production information can inflate validation performance."
+    resolution: "Excluded by prepare_features; verify this column is absent from the model feature list after restoring data."
+  - issue: unit_mix_up
+    column: unknown
+    evidence: "Not verifiable locally; the training object is unavailable."
+    impact: "Incorrect units can bias the fitted relationship and predictions."
+    resolution: "Identify affected rows/column from restored data and normalize units before training."
+  - issue: sentinel_values
+    column: thread_count
+    evidence: "The existing preprocessing replaces -1 with missing; row counts require the restored training object."
+    impact: "Treating -1 as a real thread count distorts imputation and model coefficients."
+    resolution: "Replace -1 with missing before the fitted imputer, as implemented in prepare_features."
+  - issue: duplicates
+    column: unknown
+    evidence: "Not verifiable locally; the training object is unavailable."
+    impact: "Duplicate observations can overweight records and make evaluation optimistic."
+    resolution: "Measure duplicate rows after restoring data and deduplicate only with an evidence-backed rule."
+  - issue: stuck_sensor
+    column: unknown
+    evidence: "Not verifiable locally; the training object is unavailable."
+    impact: "A constant sensor can hide operational variation and reduce model reliability."
+    resolution: "Measure per-column cardinality/longest run after restoring data and investigate the source sensor."
+  - issue: target_typos
+    column: metres_per_shift
+    evidence: "Not verifiable locally; the training object is unavailable."
+    impact: "Malformed targets corrupt supervised training and reported error."
+    resolution: "Validate target numeric range and correct only rows confirmed against source records."
+  - issue: spelling_category_variants
+    column: fabric
+    evidence: "Existing preprocessing maps sil., pol., and cot. to canonical categories; frequencies require restored data."
+    impact: "Unnormalized variants create fragmented categories and unstable one-hot features."
+    resolution: "Normalize fabric values through normalize_fabric before fitting and inference."
