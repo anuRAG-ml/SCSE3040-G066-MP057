@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import mean_absolute_error
 
-from src.mp057.preprocessing import FEATURE_COLUMNS, prepare_features
+from src.mp057.preprocessing import FEATURE_COLUMNS, NUMERIC_FEATURES, prepare_features
 
 PSI_THRESHOLDS = {"stable": 0.10, "moderate": 0.25}
 _EPSILON = 1e-6
@@ -105,7 +105,11 @@ def generate_reports(train_path: Path, later_path: Path, model_path: Path,
     train = pd.read_csv(train_path)
     later = pd.read_csv(later_path)
     model = joblib.load(model_path)
-    scores = feature_psi(prepare_features(train), prepare_features(later))
+    scores = feature_psi(
+        prepare_features(train),
+        prepare_features(later),
+        features=NUMERIC_FEATURES,
+    )
     drift = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "reference": str(train_path),

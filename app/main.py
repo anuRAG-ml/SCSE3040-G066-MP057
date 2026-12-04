@@ -8,7 +8,7 @@ from uuid import uuid4
 import joblib
 import pandas as pd
 from fastapi import FastAPI, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.mp057.preprocessing import prepare_features
 
@@ -51,6 +51,8 @@ async def log_request(request: Request, call_next):
 
 
 class PredictionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     loom_age_yr: float = Field(le=50)
     thread_count: float
     power_cuts_min: float = Field(ge=0)
