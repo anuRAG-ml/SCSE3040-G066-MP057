@@ -141,6 +141,10 @@ def train_v1(
             "training_rows": len(train_indices),
             "evaluation_rows": len(evaluation_indices),
             **hyperparameters,
+            **{
+                f"model_{key}": value
+                for key, value in candidate.named_steps["model"].get_params(deep=False).items()
+            },
         }
         _log_model_run(
             run_name=f"{model_name}_v1",

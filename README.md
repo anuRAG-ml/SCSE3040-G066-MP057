@@ -116,6 +116,18 @@ R50002,0.0
 
 **Project Goal:** To build a complete, reproducible MLOps pipeline that transforms raw power-loom production data into a deployable, monitored and continuously improvable Machine Learning solution.
 
+## Docker
+
+Build and run the API image from the repository root:
+
+```powershell
+docker build -t mp057-api:1.0 .
+docker run --rm -p 8000:8000 mp057-api:1.0
+```
+
+The container exposes port 8000 and loads `models/model.joblib` at startup.
+Check `http://localhost:8000/health` before sending prediction requests.
+
 ## Local Kubernetes Deployment
 
 The GitHub Actions workflow runs Python compilation and tests, then builds the Docker image without publishing it.
@@ -123,12 +135,112 @@ The GitHub Actions workflow runs Python compilation and tests, then builds the D
 For a local Kubernetes cluster that can access images built by Docker:
 
 ```powershell
-docker build -t mp057-power-loom:latest .
+docker build -t mp057-api:1.0 .
 kubectl apply -f k8s/
 kubectl rollout status deployment/mp057-api
-kubectl port-forward service/mp057-api 8000:80
+kubectl port-forward service/mp057-svc 8000:80
 ```
 
 In another terminal, check `http://localhost:8000/health` and submit a request to `/predict`. The API returns an `X-Request-ID` header and writes structured JSON request and prediction events to its logs; view them with `kubectl logs deployment/mp057-api`.
 
 For a remote cluster, publish the image to a registry accessible by the cluster and update the `image` in `k8s/deployment.yaml` to that registry reference before applying the manifests.
+
+## Model Training and MLflow
+
+Restore the DVC datasets after configuring the group's DVC remote. The v1
+training command reads its dataset path, target, random seed, split size,
+tracking URI, and experiment name from `params.yaml`:
+
+```powershell
+python -m src.mp057.training
+```
+
+The command compares Linear Regression, Random Forest, and Gradient Boosting
+on one reproducible 80/20 holdout split using MAE. Each complete pipeline is
+logged to MLflow with its hyperparameters, training configuration, validation
+MAE, source-data SHA-256, and model artifact. Preprocessing is fitted only on
+the training partition during selection. The selected pipeline is then refit
+on all cleaned training rows, saved to `models/model.joblib`, registered as
+`MP057-Power-Loom`, and assigned the `champion` alias.
+
+If the cleaned CSV is separate from the untouched supplied `train.csv`, pass
+both paths so the run hashes the original file while training on cleaned data:
+
+```powershell
+python -m src.mp057.training --train <cleaned-train.csv> --original-train data/raw/train.csv
+```
+
+This checkout does not contain `PROBLEM.md`, `STUDENT_HANDBOOK.md`, `GROUP.md`,
+or the DVC-backed training/later CSV objects. Its DVC config has no remote, so
+dataset-dependent training and monitoring cannot produce verified results
+until the supplied instructions/data and remote configuration are available.
+
+## Monitoring and Retraining
+
+After restoring `train.csv` and `later.csv`, run:
+
+```powershell
+python -m src.mp057.monitoring
+python -m src.mp057.retrain
+```
+
+When Aditya's cleaned training file is separate from the original CSV, pass
+both so V2 trains on the cleaned file and logs the untouched source hash:
+
+```powershell
+python -m src.mp057.retrain --train <cleaned-train.csv> --original-train data/raw/train.csv
+```
+
+Monitoring reports PSI for each numeric model feature and later-data MAE
+overall, by shed, and by fabric. Retraining sorts later data by date, trains
+on its first 70% combined with the original cleaned training data, and
+evaluates v1 and v2 on the final 30%. V2 is promoted only for at least 15%
+lower MAE on that same evaluation set. A measured promotion decision is
+written to `reports/findings.yaml`; when promoted, the local model and MLflow
+`champion` alias are updated together.
+
+Generate the holdout output from the current champion with:
+
+```powershell
+python -m src.mp057.predict_holdout
+```
+
+The output preserves the original `record_id` order and contains only
+`record_id,prediction` columns.
+
+## API and CI
+
+Run the API from the repository root with:
+
+```powershell
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+`GET /health` returns `{"status":"ok"}`. `POST /predict` accepts only the
+eight model features and rejects invalid values with HTTP 422. Run tests with
+`python -m pytest -q`; GitHub Actions runs tests and builds the container on
+pushes and pull requests.
+
+## Team Contributions
+
+- Aditya Tomar: data cleaning, DVC, and evidence-backed data-quality findings.
+- Anchit Gursaraiya Kumar: model training, MAE-based model selection, MLflow
+    experiment tracking, model registration, and champion alias.
+- V. Anurag: FastAPI and Docker.
+- Dhruv Mehta: GitHub Actions, Kubernetes, monitoring, and retraining.
+
+### Anchit's Viva Summary
+
+The model is a scikit-learn `Pipeline`: shared feature preparation selects
+exactly the eight prediction columns and normalizes known fabric variants;
+the fitted `ColumnTransformer` imputes and scales numeric fields and imputes
+and one-hot-encodes categorical fields. Keeping preprocessing in the pipeline
+ensures API inputs receive the same transformations as training data.
+
+I compare three regressors on a fixed random holdout and select by MAE. Since
+preprocessing is part of each candidate pipeline, imputers, scaling, and
+category vocabularies are learned from the training partition only. I then
+refit the winner on all cleaned training rows. MLflow records the source CSV
+hash and run artifacts, while the registry's `champion` alias provides a
+stable name for the selected version. Do not quote a model score until the
+run has been repeated against the supplied datasets.

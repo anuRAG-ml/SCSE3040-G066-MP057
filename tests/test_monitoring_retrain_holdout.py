@@ -71,6 +71,7 @@ def test_promotion_threshold_and_champion_preservation(tmp_path):
     champion.write_bytes(b"v1")
     assert should_promote(10, 8.5)
     assert not should_promote(10, 8.51)
+    assert not should_promote(0, 0)
     assert not promote_candidate(candidate, champion, 10, 8.51)
     assert champion.read_bytes() == b"v1"
     assert promote_candidate(candidate, champion, 10, 8.5)

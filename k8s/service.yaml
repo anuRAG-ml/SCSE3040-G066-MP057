@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: mp057-api
+  name: mp057-svc
   labels:
     app: mp057-api
 spec:
@@ -11,5 +11,5 @@ spec:
   ports:
     - name: http
       port: 80
-      targetPort: http
+      targetPort: 8000
       protocol: TCP

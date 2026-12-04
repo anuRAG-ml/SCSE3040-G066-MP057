@@ -64,3 +64,10 @@ def test_negative_power_cuts():
 
     response = client.post("/predict", json=payload)
     assert response.status_code == 422
+
+
+def test_prediction_rejects_unexpected_feature():
+    payload = VALID_PAYLOAD | {"record_id": "R50001"}
+
+    response = client.post("/predict", json=payload)
+    assert response.status_code == 422
