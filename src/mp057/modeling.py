@@ -1,4 +1,5 @@
 from sklearn.ensemble import RandomForestRegressor
+from sklearn.linear_model import LinearRegression
 from sklearn.pipeline import Pipeline
 
 from src.mp057.preprocessing import build_preprocessor
@@ -42,3 +43,12 @@ def build_gradient_boosting_pipeline(random_state=42):
     ])
 
     return pipeline
+
+
+def build_linear_regression_pipeline():
+    """Build preprocessing and linear regression as one inference pipeline."""
+
+    return Pipeline(steps=[
+        ("preprocessor", build_preprocessor()),
+        ("model", LinearRegression()),
+    ])

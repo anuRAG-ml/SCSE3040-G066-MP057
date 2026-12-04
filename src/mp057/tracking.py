@@ -1,6 +1,7 @@
 import hashlib
 import mlflow
 import mlflow.sklearn
+from mlflow.exceptions import MlflowException
 
 
 def calculate_data_hash(data_path):
@@ -18,6 +19,21 @@ def setup_mlflow(tracking_uri, experiment_name):
     """Configure MLflow experiment tracking."""
     mlflow.set_tracking_uri(tracking_uri)
     mlflow.set_experiment(experiment_name)
+
+
+def register_champion_model(model_uri, model_name, alias="champion"):
+    """Register a logged model version and move its champion alias."""
+    client = mlflow.tracking.MlflowClient()
+    try:
+        client.get_registered_model(model_name)
+    except MlflowException as error:
+        if error.error_code != "RESOURCE_DOES_NOT_EXIST":
+            raise
+        client.create_registered_model(model_name)
+
+    version = mlflow.register_model(model_uri=model_uri, name=model_name)
+    client.set_registered_model_alias(model_name, alias, version.version)
+    return int(version.version)
 
 
 def log_experiment(model, model_name, params, metrics, data_hash):
